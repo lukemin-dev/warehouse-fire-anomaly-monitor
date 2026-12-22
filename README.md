@@ -100,10 +100,11 @@ pip install -r server/requirements-dev.txt -r raspberrypi/requirements-dev.txt
 python -m pytest
 ```
 
-PR을 올리거나 main에 합칠 때 GitHub Actions에서도 같은 테스트가 돌아갑니다. 앱은 센서 값이 끊겼을 때 무엇을 보여 줄지 정하는 부분만 테스트가 있습니다. 화면은 테스트하지 않고, 앱 번들이 만들어지는지와 `.env`의 값이 들어가는지 확인합니다.
+PR을 올리거나 main에 합칠 때 GitHub Actions에서도 같은 테스트가 돌아갑니다. 앱은 센서 값이 끊겼을 때 무엇을 보여 줄지 정하는 부분만 테스트가 있습니다. 화면은 테스트하지 않습니다. 대신 타입이 맞는지, 앱 번들이 만들어지는지, `.env`의 값이 들어가는지 확인합니다.
 
 ```bash
 cd mobile
+npm run typecheck
 npm test   # Node.js 22.18 이상
 ```
 
