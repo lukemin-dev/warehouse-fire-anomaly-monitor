@@ -50,6 +50,7 @@ try:
 
         try:
             resp = requests.post(SERVER_URL, json=payload, timeout=3)
+            resp.raise_for_status()  # 4xx, 5xx 응답이면 전송 실패로 처리
             print(f"  → 전송 성공 ({resp.status_code})")
         except Exception as e:
             print(f"  → 전송 실패: {e}") 
