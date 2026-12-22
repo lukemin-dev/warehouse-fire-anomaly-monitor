@@ -82,6 +82,7 @@
     │
     │ HTTP POST /api/event (2초 주기)
     │ { mq2_raw, mq2_status, flame_raw, flame_status, mq2_ao, flame_ao }
+    │ 서버가 답하지 않으면 최근 300개를 저장했다가 순서대로 다시 전송
     ▼
 AWS EC2 Flask 서버
     │
