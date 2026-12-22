@@ -32,6 +32,8 @@ def get_db():
     return conn
 
 def init_db():
+    # 처음 실행할 때는 DB를 둘 폴더가 없을 수 있다
+    os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
     with get_db() as conn:
         conn.execute('''
             CREATE TABLE IF NOT EXISTS readings (
