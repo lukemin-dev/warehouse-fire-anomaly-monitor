@@ -1,65 +1,56 @@
 # 창고 화재·이상 징후 감지 시스템
 
-라즈베리파이 기반 센서 데이터를 수집해 창고 내 가스/연기 및 불꽃 이상 징후를 감지하고, Flask 서버와 모바일 앱에서 실시간으로 모니터링하는 캡스톤 프로젝트입니다.
+라즈베리파이에 단 가스 센서와 불꽃 센서의 값을 서버로 모으고, 평소와 다르면 앱에 경고를 띄우는 캡스톤 프로젝트입니다. 창고를 가정하고 만들었습니다.
 
-## 주요 기능
+팀으로 진행했고, 저는 팀장으로 센서 수집과 서버, 앱 개발을 맡았습니다.
 
-- MQ-2 가스/연기 센서와 SEN040132 불꽃 센서 데이터 수집
-- MCP3008 ADC를 이용한 AO 아날로그 값 수집
-- 라즈베리파이에서 Flask 서버로 2초 주기 센서 데이터 전송
-- SQLite 기반 센서/경고 이력 저장
-- IsolationForest 기반 AI 이상 징후 탐지
-- Expo/React Native 모바일 앱 실시간 대시보드, 그래프, 경고 이력, AI 설정 화면
+![불꽃 센서(왼쪽)와 가스 센서(오른쪽)](assets/photos/sensors-1.jpg)
 
-## 기술 스택
+## 처음에 막혔던 것
 
-| 영역 | 기술 |
-| --- | --- |
-| Hardware | Raspberry Pi 4, MQ-2, SEN040132, MCP3008 |
-| Sensor Runtime | Python, RPi.GPIO, spidev, requests |
-| Server | Flask, SQLite, scikit-learn |
-| AI | IsolationForest |
-| Mobile | Expo, React Native, TypeScript, React Navigation |
-| Visualization | react-native-chart-kit |
-| Deployment | AWS EC2, systemd |
+센서에서 나오는 신호는 두 가지입니다. 감지했는지를 0과 1로 알려 주는 디지털 신호와, 값이 조금씩 변하는 아날로그 신호입니다. 처음에는 디지털 신호만 연결했습니다. 그러면 감지됐는지 아닌지만 알 수 있어서, 불이 나기 전의 변화는 볼 수 없었습니다.
 
-## 핵심 아이디어
+라즈베리파이는 아날로그 신호를 바로 읽지 못합니다. 그래서 MCP3008을 달아 0부터 1023 사이의 값으로 읽었습니다.
 
-초기에는 센서의 DO 디지털 출력만 사용했지만, DO 값은 `0/1`만 제공하므로 단순 임계값 판정과 차이가 거의 없었습니다. 이를 보완하기 위해 MCP3008 ADC를 추가해 MQ-2와 불꽃 센서의 AO 아날로그 값을 `0~1023` 범위로 수집했습니다.
+실제 화재 데이터는 구하기 어려웠습니다. 대신 정상일 때 모은 값으로 IsolationForest를 학습시키고, 거기서 벗어나면 이상으로 봅니다. 모델과 별개로 가스 값이 평소보다 많이 높거나 불꽃 값이 많이 낮아도 경고합니다. 불꽃 센서는 불꽃이 가까울수록 값이 낮아집니다.
 
-이 연속값을 이용하면 DO가 아직 정상인 상황에서도 AO 값이 평소 범위에서 벗어나는 전조를 감지할 수 있습니다. 서버는 정상 구간 데이터를 바탕으로 IsolationForest 모델을 학습하고, 정상 패턴에서 벗어난 값을 이상 징후로 판단합니다.
-
-## 시스템 구조
+## 동작 순서
 
 ```mermaid
 flowchart LR
-  MQ2["MQ-2 가스/연기 센서"] -->|DO| RPI["Raspberry Pi 4"]
-  FLAME["SEN040132 불꽃 센서"] -->|DO| RPI
-  MQ2 -->|AO| MCP["MCP3008 ADC"]
-  FLAME -->|AO| MCP
-  MCP -->|SPI| RPI
-  RPI -->|POST /api/event| API["Flask Server on EC2"]
-  API --> DB["SQLite"]
+  GAS["MQ-2 가스 센서"] --> ADC["MCP3008"]
+  FLAME["SEN040132 불꽃 센서"] --> ADC
+  ADC --> RPI["라즈베리파이 4"]
+  RPI -->|2초마다| API["Flask 서버 (AWS EC2)"]
+  API --> DB[("SQLite")]
   API --> AI["IsolationForest"]
-  API --> APP["Expo Mobile App"]
-  API --> WEB["Web Dashboard"]
+  API --> APP["모바일 앱"]
+  API --> WEB["웹 화면"]
 ```
 
-## 저장소 구조
+1. 라즈베리파이가 2초마다 센서 값을 서버로 보냅니다.
+2. 서버가 값을 저장하고 이상인지 판단합니다.
+3. 앱은 3초마다 서버에서 상태, 그래프, 경고 이력을 가져옵니다.
 
-```text
-.
-├── assets/              # 시연 스크린샷과 하드웨어 사진
-├── docs/                # 개발 일정, 진행 현황, 시스템 구성도, ERD
-├── hardware/            # 부품/배선 설명
-├── mobile/              # Expo React Native 앱
-├── raspberrypi/         # 라즈베리파이 센서 수집 코드
-├── releases/            # APK는 GitHub Releases에 첨부
-├── scripts/             # 배포 예시 스크립트
-└── server/              # Flask API 서버
-```
+라이터 가스를 가까이 대는 시험을 100번 했을 때 90번 넘게 이상으로 잡아냈습니다. 놓친 건 센서와 거리가 멀 때였습니다.
 
-## 실행 요약
+## 앱 화면
+
+| 첫 화면 | 실시간 그래프 | 경고 이력 |
+|---|---|---|
+| ![앱 첫 화면](assets/screenshots/mobile-graph.jpg) | ![실시간 그래프](assets/screenshots/mobile-dashboard.jpg) | ![경고 이력](assets/screenshots/mobile-alerts.jpg) |
+
+서버를 연결하기 전, 개발 초기에 예시 값으로 띄운 화면입니다.
+
+## 쓴 기술
+
+| 부분 | 폴더 | 기술 |
+|---|---|---|
+| 센서 | [`raspberrypi/`](raspberrypi) | Raspberry Pi 4, MQ-2, SEN040132, MCP3008, Python |
+| 서버 | [`server/`](server) | Flask, SQLite, scikit-learn, AWS EC2 |
+| 앱 | [`mobile/`](mobile) | React Native(Expo), TypeScript |
+
+## 실행
 
 서버:
 
@@ -81,49 +72,29 @@ export FIRE_SERVER_URL=http://<SERVER_HOST>:5000/api/event
 python sensor_test.py
 ```
 
-모바일 앱:
+앱:
 
 ```bash
 cd mobile
 npm install
-cp .env.example .env
-# .env의 EXPO_PUBLIC_SERVER_URL 수정
+cp .env.example .env   # EXPO_PUBLIC_SERVER_URL에 서버 주소를 적습니다
 npm start
 ```
 
-## 시연 시나리오
+핀 연결은 [raspberrypi/README.md](raspberrypi/README.md)에 있습니다.
 
-1. 정상 상태에서 MQ-2와 불꽃 센서 AO 값을 수집한다.
-2. 라즈베리파이가 2초마다 Flask 서버의 `/api/event`로 센서 데이터를 전송한다.
-3. 서버가 SQLite에 데이터를 저장하고 AI 모델로 이상 여부를 판정한다.
-4. 가스/연기 또는 불꽃 근접 테스트 시 AO 값이 변화한다.
-5. 모바일 앱에서 대시보드 상태, 실시간 그래프, 경고 이력을 확인한다.
+> 따라 만들 때 주의할 점이 있습니다. MQ-2의 아날로그 출력은 3.3V를 넘을 수 있는데, 라즈베리파이와 MCP3008은 3.3V 기준입니다. 중간에 전압을 낮추는 회로를 넣어야 합니다. 이 프로젝트에는 아직 넣지 못했습니다.
 
 ## 문서
 
-- [개발 일정](docs/development-schedule.md)
-- [시스템 구성도](docs/architecture.md)
-- [ERD](docs/erd.md)
-- [API 명세](docs/api.md)
-- [시연 시나리오](docs/demo-scenario.md)
-- [개선 로드맵](docs/improvement-roadmap.md)
-- [2026-05-07 진행 현황](docs/progress-2026-05-07.md)
-- [2026-05-15 진행 현황](docs/progress-2026-05-15.md)
+- [시스템 구성도](docs/architecture.md), [API 명세](docs/api.md), [ERD](docs/erd.md)
+- [시연 순서](docs/demo-scenario.md), [개발 일정](docs/development-schedule.md)
+- 진행 기록: [5월 7일](docs/progress-2026-05-07.md), [5월 15일](docs/progress-2026-05-15.md)
+- [앞으로 고칠 것](docs/improvement-roadmap.md)
 
-## 시연 화면
+## 아직 부족한 것
 
-![모바일 대시보드](assets/screenshots/mobile-graph.jpg)
-![실시간 그래프](assets/screenshots/mobile-dashboard.jpg)
-![경고 이력](assets/screenshots/mobile-alerts.jpg)
-
-## 주의사항
-
-- 서버 IP, SSH 키, `.env`, APK, 분할 압축 파일은 저장소에 커밋하지 않습니다.
-- APK는 저장소에 직접 넣기보다 GitHub Releases에 첨부하는 것을 권장합니다.
-- `/api/ai/reset`, `/api/ai/retrain` 같은 관리 API는 실제 운영 시 인증을 붙여야 합니다.
-
-## 한계와 개선 방향
-
-- 실제 화재 데이터 수집이 어렵기 때문에 정상 데이터 기반 이상 탐지로 접근했습니다.
-- 센서 값은 거리, 공기 흐름, 전원 안정성, 온습도에 영향을 받을 수 있습니다.
-- 운영 환경에서는 관리자 API 인증, 푸시 알림, 장기 데이터 저장, 회로 보호 구성이 필요합니다.
+- 라이터 가스를 대 본 시험이라 실제 화재를 얼마나 잘 잡는지는 모릅니다.
+- 센서 값은 거리, 바람, 전원, 온도와 습도에 따라 달라집니다.
+- 모델을 다시 학습시키거나 데이터를 지우는 API에 인증이 없습니다. 실제로 쓰려면 꼭 붙여야 합니다.
+- 푸시 알림이 없어서 앱을 열어야 경고를 볼 수 있습니다.
