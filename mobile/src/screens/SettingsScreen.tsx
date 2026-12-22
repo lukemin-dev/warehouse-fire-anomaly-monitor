@@ -6,7 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Font, Radius } from '../theme';
-import { SERVER_URL } from '../config/server';
+import { ADMIN_HEADERS, SERVER_URL } from '../config/server';
 
 interface AiInfo {
   model_ready:        boolean;
@@ -27,6 +27,17 @@ interface AiInfo {
     flame_mean: number; flame_std: number; flame_threshold: number;
     min_margin?: number;
   };
+}
+
+// 재학습이나 초기화를 요청한다. 성공하면 null, 실패하면 화면에 보여 줄 이유를 돌려준다.
+async function postAsAdmin(path: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${SERVER_URL}${path}`, { method: 'POST', headers: ADMIN_HEADERS });
+    if (res.ok) return null;
+    return res.status === 401 ? '앱과 서버의 관리자 토큰이 다릅니다.' : `서버가 오류로 답했습니다. (${res.status})`;
+  } catch {
+    return '서버 연결 실패';
+  }
 }
 
 export function SettingsScreen() {
@@ -77,15 +88,14 @@ export function SettingsScreen() {
           style: 'destructive',
           onPress: async () => {
             setResetting(true);
-            try {
-              await fetch(`${SERVER_URL}/api/ai/reset`, { method: 'POST' });
+            const error = await postAsAdmin('/api/ai/reset');
+            if (error) {
+              Alert.alert('오류', error);
+            } else {
               await fetchAiInfo();
               Alert.alert('완료', '데이터가 초기화됐습니다.');
-            } catch {
-              Alert.alert('오류', '서버 연결 실패');
-            } finally {
-              setResetting(false);
             }
+            setResetting(false);
           },
         },
       ],
@@ -103,30 +113,30 @@ export function SettingsScreen() {
           style: 'destructive',
           onPress: async () => {
             setRetraining(true);
-            try {
-              await fetch(`${SERVER_URL}/api/ai/retrain`, { method: 'POST' });
-              // model_ready: true 될 때까지 최대 20초 폴링
-              let attempts = 0;
-              const poll = async () => {
-                try {
-                  const res  = await fetch(`${SERVER_URL}/api/ai/status`);
-                  const data = await res.json();
-                  setAiInfo(data);
-                  if (data.model_ready || attempts >= 10) {
-                    setRetraining(false);
-                  } else {
-                    attempts++;
-                    setTimeout(poll, 2000);
-                  }
-                } catch {
-                  setRetraining(false);
-                }
-              };
-              setTimeout(poll, 2000);
-            } catch {
-              Alert.alert('오류', '서버 연결 실패');
+            const error = await postAsAdmin('/api/ai/retrain');
+            if (error) {
+              Alert.alert('오류', error);
               setRetraining(false);
+              return;
             }
+            // model_ready: true 될 때까지 최대 20초 폴링
+            let attempts = 0;
+            const poll = async () => {
+              try {
+                const res  = await fetch(`${SERVER_URL}/api/ai/status`);
+                const data = await res.json();
+                setAiInfo(data);
+                if (data.model_ready || attempts >= 10) {
+                  setRetraining(false);
+                } else {
+                  attempts++;
+                  setTimeout(poll, 2000);
+                }
+              } catch {
+                setRetraining(false);
+              }
+            };
+            setTimeout(poll, 2000);
           },
         },
       ],

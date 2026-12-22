@@ -10,7 +10,9 @@ cp .env.example .env
 npm start
 ```
 
-`.env`의 `EXPO_PUBLIC_SERVER_URL`을 Flask 서버 주소로 설정합니다.
+`.env`의 `EXPO_PUBLIC_SERVER_URL`을 Flask 서버 주소로 설정합니다. 서버에 `FIRE_ADMIN_TOKEN`을 정했다면 `EXPO_PUBLIC_ADMIN_TOKEN`에 같은 값을 적습니다.
+
+`.env`의 값은 빌드한 앱에 그대로 들어가서, APK를 뜯으면 볼 수 있습니다. 관리자 토큰을 넣어 빌드한 APK는 관리자에게만 줍니다.
 
 ## 화면
 
