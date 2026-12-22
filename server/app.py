@@ -78,16 +78,17 @@ def extract_features(conn, mq2_ao: int, flame_ao: int) -> list[float]:
     return [mq2_ao, flame_ao, mq2_avg, flame_avg, mq2_max, flame_max]
 
 # ── 모델 학습 ──────────────────────────────────────────────────────
-def train_model():
+def train_model(skip_anomalies=False):
     global model, MODEL_READY, MQ2_AO_THRESHOLD, FLAME_AO_THRESHOLD, TRAIN_STATS
     try:
         from sklearn.ensemble import IsolationForest
         import numpy as np
 
         # 정상 구간 데이터만 사용 (현재 임계값 기준으로 필터)
+        anomaly_filter = 'AND anomaly = 0' if skip_anomalies else ''
         with get_db() as conn:
             all_rows = conn.execute(
-                f"SELECT mq2_ao, flame_ao FROM readings WHERE mq2_ao < {MQ2_AO_THRESHOLD} ORDER BY id DESC LIMIT 10"
+                f"SELECT mq2_ao, flame_ao FROM readings WHERE mq2_ao < {MQ2_AO_THRESHOLD} {anomaly_filter} ORDER BY id DESC LIMIT 10"
             ).fetchall()
 
         if len(all_rows) < MIN_TRAIN_ROWS:
@@ -139,6 +140,10 @@ def train_model():
         print(f"[AI] 학습 완료 | MQ2 임계값={MQ2_AO_THRESHOLD} (평균{mq2_mean:.1f}+max(2σ={mq2_std:.1f},{MIN_MARGIN})) | 불꽃 임계값={FLAME_AO_THRESHOLD}")
     except Exception as e:
         print(f"[AI] 학습 오류: {e}")
+
+# 서버를 껐다 켜면 모델이 사라지므로, 저장된 값으로 바로 다시 학습한다.
+# 불이 난 도중에 다시 켜져도 그 값을 정상으로 배우지 않게, 이상으로 판정한 값은 뺀다.
+train_model(skip_anomalies=True)
 
 def predict_anomaly(features: list[float]) -> bool:
     if not MODEL_READY or model is None:
@@ -197,6 +202,10 @@ def receive_event():
                     VALUES (?, ?, ?, ?, ?)
                 ''', (data['ts'], 'ANOMALY', mq2_ao, flame_ao, 1))
                 LAST_ALERT_TS['ai'] = now
+
+    # 처음 켰거나 초기화한 뒤에는 값이 충분히 모이는 순간 학습한다 (모자라면 넘어간다)
+    if not MODEL_READY:
+        train_model()
 
     status = 'anomaly' if is_anomaly else 'ok'
     print(f"[수신] MQ2_AO={mq2_ao} / 불꽃_AO={flame_ao} | AI={'이상' if is_anomaly else '정상'}")
