@@ -25,6 +25,7 @@ def start_server():
 def server(tmp_path, monkeypatch):
     # 테스트끼리 섞이지 않게 매번 빈 DB로 시작한다
     monkeypatch.setenv('FIRE_DB_PATH', str(tmp_path / 'warehouse-server' / 'sensor.db'))
+    monkeypatch.delenv('FIRE_ADMIN_TOKEN', raising=False)
     return start_server()
 
 
@@ -243,6 +244,30 @@ def test_health_is_503_when_the_db_cannot_be_read(server, tmp_path):
     res = server.app.test_client().get('/health')
     assert res.status_code == 503
     assert res.get_json() == {'db_ok': False, 'last_received_at': None, 'data_stopped': None}
+
+
+# ── 관리자 토큰 ────────────────────────────────────────────────────
+@pytest.mark.parametrize('path', ['/api/ai/retrain', '/api/ai/reset'])
+def test_admin_token_protects_retrain_and_reset(server, monkeypatch, path):
+    train(server)
+    monkeypatch.setenv('FIRE_ADMIN_TOKEN', 'test-token')
+    server = start_server()
+    post = server.app.test_client().post
+
+    for headers in [{}, {'Authorization': 'Bearer wrong'}, {'Authorization': 'test-token'}]:
+        assert post(path, headers=headers).status_code == 401
+    # 막힌 요청은 데이터와 모델을 건드리지 않는다
+    assert len(get(server, '/api/readings')) == 10
+    assert get(server, '/api/ai/status')['model_ready'] is True
+
+    assert post(path, headers={'Authorization': 'Bearer test-token'}).status_code == 200
+
+
+def test_admin_token_is_not_needed_for_readings(server, monkeypatch):
+    monkeypatch.setenv('FIRE_ADMIN_TOKEN', 'test-token')
+    server = start_server()
+    assert send(server, NORMAL) == 'ok'
+    assert get(server, '/api/latest')['mq2_ao'] == 12
 
 
 # ── 초기화와 웹 화면 ───────────────────────────────────────────────

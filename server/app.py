@@ -2,6 +2,7 @@ from flask import Flask, request
 from datetime import datetime, timezone, timedelta
 
 KST = timezone(timedelta(hours=9))
+import hmac
 import json
 import sqlite3
 import os
@@ -9,6 +10,7 @@ import threading
 
 app = Flask(__name__)
 DB_PATH = os.path.expanduser(os.getenv('FIRE_DB_PATH', '~/warehouse-server/sensor.db'))
+ADMIN_TOKEN = os.getenv('FIRE_ADMIN_TOKEN', '')  # 비워 두면 재학습과 초기화를 누구나 할 수 있다
 
 # ── AI 관련 ────────────────────────────────────────────────────────
 MODEL_READY    = False
@@ -298,9 +300,18 @@ def ai_status():
         }
     })
 
+def is_admin():
+    if not ADMIN_TOKEN:
+        return True
+    sent = request.headers.get('Authorization', '')
+    # ==로 비교하면 답하는 데 걸린 시간으로 토큰을 짐작할 수 있어서, 비교 시간이 일정한 함수를 쓴다
+    return hmac.compare_digest(sent.encode(), f'Bearer {ADMIN_TOKEN}'.encode())
+
 @app.route('/api/ai/retrain', methods=['POST'])
 def retrain():
     global model, MODEL_READY
+    if not is_admin():
+        return _json_response({"status": "unauthorized"}), 401
     model       = None
     MODEL_READY = False
     threading.Thread(target=train_model, daemon=True).start()
@@ -309,6 +320,8 @@ def retrain():
 @app.route('/api/ai/reset', methods=['POST'])
 def reset_data():
     global model, MODEL_READY, MQ2_AO_THRESHOLD, FLAME_AO_THRESHOLD, TRAIN_STATS, LAST_ALERT_TS
+    if not is_admin():
+        return _json_response({"status": "unauthorized"}), 401
     model              = None
     MODEL_READY        = False
     MQ2_AO_THRESHOLD   = 300
