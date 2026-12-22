@@ -8,14 +8,15 @@ interface Props {
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
   triggered: boolean;
+  notice?: string;  // 지금 값이 아닐 때 '정상'이나 '감지' 대신 보여 줄 말
   value?: string;
   unit?: string;
   sub?: string;
 }
 
-export function SensorCard({ title, icon, triggered, value, unit, sub }: Props) {
-  const variant = triggered ? 'danger' : 'success';
-  const iconColor = triggered ? Colors.danger : Colors.success;
+export function SensorCard({ title, icon, triggered, notice, value, unit, sub }: Props) {
+  const variant = triggered ? 'danger' : notice ? 'warning' : 'success';
+  const iconColor = triggered ? Colors.danger : notice ? Colors.warning : Colors.success;
 
   return (
     <View style={[styles.card, triggered && styles.cardAlert]}>
@@ -34,7 +35,7 @@ export function SensorCard({ title, icon, triggered, value, unit, sub }: Props) 
           <Text style={styles.sub}>{sub}</Text>
         )}
       </View>
-      <StatusBadge label={triggered ? '감지' : '정상'} variant={variant} />
+      <StatusBadge label={notice ?? (triggered ? '감지' : '정상')} variant={variant} />
     </View>
   );
 }
