@@ -43,7 +43,7 @@ export default function App() {
               Alerts:    ['notifications',   'notifications-outline' ],
               Settings:  ['settings',        'settings-outline'      ],
             };
-            const [active, inactive] = icons[route.name] ?? ['circle', 'circle-outline'];
+            const [active, inactive] = icons[route.name] ?? ['ellipse', 'ellipse-outline'];
             return <Ionicons name={focused ? active : inactive} size={size} color={color} />;
           },
         })}

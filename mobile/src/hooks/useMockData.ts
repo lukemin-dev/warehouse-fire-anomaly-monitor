@@ -1,6 +1,6 @@
 // 실제 서버 연동 전 UI 개발용 목 데이터 훅
 import { useState, useEffect, useRef } from 'react';
-import type { AppState, SensorReading, AlertLog } from '../types';
+import type { AppState, SensorReading, AlertLog, ThresholdConfig } from '../types';
 
 const INITIAL_HISTORY: SensorReading[] = Array.from({ length: 20 }, (_, i) => ({
   ts: new Date(Date.now() - (19 - i) * 2000).toISOString(),
@@ -60,8 +60,8 @@ export function useMockData() {
 
   const history = historyRef.current;
 
-  const setThreshold = (gasThreshold: number) =>
-    setState(prev => ({ ...prev, threshold: { gasThreshold } }));
+  const setThreshold = (threshold: ThresholdConfig) =>
+    setState(prev => ({ ...prev, threshold }));
 
   return { state, history, setThreshold };
 }
