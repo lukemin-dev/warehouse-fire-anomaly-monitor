@@ -85,6 +85,18 @@ npm start
 
 > 따라 만들 때 주의할 점이 있습니다. MQ-2의 아날로그 출력은 3.3V를 넘을 수 있는데, 라즈베리파이와 MCP3008은 3.3V 기준입니다. 중간에 전압을 낮추는 회로를 넣어야 합니다. 이 프로젝트에는 아직 넣지 못했습니다.
 
+## 테스트
+
+서버는 센서가 없어도 확인할 수 있습니다. 평소 값과 이상한 값을 흉내 내어 보내고, 저장과 경고가 맞는지 봅니다.
+
+```bash
+cd server
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+PR을 올리거나 main에 합칠 때 GitHub Actions에서도 같은 테스트가 돌아갑니다.
+
 ## 문서
 
 - [시스템 구성도](docs/architecture.md), [API 명세](docs/api.md), [ERD](docs/erd.md)

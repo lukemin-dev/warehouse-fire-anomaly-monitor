@@ -33,7 +33,7 @@
 ## 우선순위 낮음
 
 - Docker 기반 서버 실행
-- GitHub Actions로 정적 검사 자동화
+- GitHub Actions에 정적 검사 추가 (지금은 서버 테스트만 실행합니다)
 - 앱 EAS Build 자동화
 - 웹 대시보드 UI 분리
 - 장치 등록 및 다중 창고 지원
