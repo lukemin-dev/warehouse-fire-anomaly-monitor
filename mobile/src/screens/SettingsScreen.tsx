@@ -251,7 +251,7 @@ export function SettingsScreen() {
                     }]} />
                   </View>
                   <Text style={styles.progressSub}>
-                    {aiInfo.train_count >= aiInfo.min_required ? '✓ 학습 완료' : `${aiInfo.min_required - Math.min(aiInfo.train_count, aiInfo.min_required)}개 더 수집하면 재학습 가능`}
+                    {aiInfo.train_count >= aiInfo.min_required ? '✓ 학습 완료' : `${aiInfo.min_required - Math.min(aiInfo.train_count, aiInfo.min_required)}개 더 모이면 자동으로 학습`}
                   </Text>
                 </View>
 

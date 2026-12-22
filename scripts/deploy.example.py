@@ -1,6 +1,5 @@
 import os
 import subprocess
-import time
 
 KEY_PATH = os.environ["FIRE_SSH_KEY"]
 SERVER_HOST = os.environ["FIRE_SERVER_HOST"]
@@ -28,7 +27,6 @@ run_scp(APP_PATH, REMOTE_APP_PATH)
 print("2. Restart service")
 run_ssh("sudo systemctl restart warehouse")
 
-time.sleep(3)
-
 print("3. Check AI status")
-run_ssh("curl -s http://localhost:5000/api/ai/status")
+# 서버는 켜지면서 모델부터 학습하므로, 응답할 때까지 1초마다 다시 시도한다
+run_ssh("curl -s --retry 20 --retry-delay 1 --retry-connrefused http://localhost:5000/api/ai/status")

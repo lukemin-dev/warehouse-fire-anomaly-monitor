@@ -13,13 +13,17 @@ GAS    = (900, 811)
 FLAME  = (12, 300)
 
 
-@pytest.fixture
-def server(tmp_path, monkeypatch):
-    # app.py는 모델과 임계값을 전역 변수에 둔다.
-    # 테스트끼리 섞이지 않게, 매번 빈 DB로 새로 불러와 서버를 처음 켠 상태로 만든다.
-    monkeypatch.setenv('FIRE_DB_PATH', str(tmp_path / 'warehouse-server' / 'sensor.db'))
+def start_server():
+    # app.py는 모델과 임계값을 전역 변수에 둔다. 새로 불러오면 서버를 껐다 켠 것과 같다.
     sys.modules.pop('app', None)
     return importlib.import_module('app')
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    # 테스트끼리 섞이지 않게 매번 빈 DB로 시작한다
+    monkeypatch.setenv('FIRE_DB_PATH', str(tmp_path / 'warehouse-server' / 'sensor.db'))
+    return start_server()
 
 
 def send(server, values, ts='2026-06-15T14:00:00+09:00'):
@@ -37,9 +41,8 @@ def get(server, path):
 
 
 def train(server):
-    for _ in range(server.MIN_TRAIN_ROWS):
+    for _ in range(10):
         send(server, NORMAL)
-    server.train_model()
 
 
 def alert_types(server):
@@ -67,7 +70,6 @@ def test_thresholds_are_two_sigma_from_the_mean(server):
     # 가스는 평균 20에 표준편차 10, 불꽃은 평균 810에 표준편차 20이 되는 값
     for i in range(10):
         send(server, (10, 790) if i % 2 else (30, 830))
-    server.train_model()
 
     status = get(server, '/api/ai/status')
     assert status['model_ready'] is True
@@ -84,23 +86,58 @@ def test_thresholds_keep_a_margin_of_10(server):
     assert status['flame_ao_threshold'] == 801
 
 
-def test_model_needs_10_readings(server):
+def test_trains_when_10_readings_have_arrived(server):
     for _ in range(9):
         send(server, NORMAL)
-    server.train_model()
     assert get(server, '/api/ai/status')['model_ready'] is False
 
+    send(server, NORMAL)
+    assert get(server, '/api/ai/status')['model_ready'] is True
+    assert send(server, GAS) == 'anomaly'
 
-def test_retrain_api(server):
-    for _ in range(10):
+
+def test_restart_trains_from_saved_readings(server):
+    train(server)
+    server = start_server()
+    assert send(server, GAS) == 'anomaly'
+    assert alert_types(server) == ['ANOMALY_GAS']
+
+
+def test_restart_during_a_fire_does_not_learn_it_as_normal(server):
+    train(server)
+    for _ in range(15):
+        send(server, FLAME)
+
+    server = start_server()
+    assert get(server, '/api/ai/status')['flame_ao_threshold'] == 801
+    assert send(server, FLAME) == 'anomaly'
+
+
+def test_restart_with_too_few_readings_waits_for_more(server):
+    for _ in range(5):
         send(server, NORMAL)
-    server.app.test_client().post('/api/ai/retrain')
+    server = start_server()
+    assert get(server, '/api/ai/status')['model_ready'] is False
 
-    # 학습은 다른 스레드에서 돌아서 끝날 때까지 기다린다
-    deadline = time.time() + 30
+    for _ in range(5):
+        send(server, NORMAL)
+    assert get(server, '/api/ai/status')['model_ready'] is True
+
+
+def test_retrain_api_accepts_a_new_normal_level(server):
+    # 불꽃 센서의 평소 값이 811에서 700으로 바뀌면 계속 경고가 난다
+    train(server)
+    for _ in range(10):
+        assert send(server, (12, 700)) == 'anomaly'
+
+    # 사람이 재학습을 누르면 바뀐 값을 정상으로 받아들인다
+    server.app.test_client().post('/api/ai/retrain')
+    deadline = time.time() + 30  # 학습은 다른 스레드에서 돈다
     while not get(server, '/api/ai/status')['model_ready']:
         assert time.time() < deadline, '30초 안에 학습이 끝나지 않았다'
         time.sleep(0.05)
+    assert get(server, '/api/ai/status')['flame_ao_threshold'] == 690
+    assert send(server, (12, 700)) == 'ok'
 
 
 # ── 경고 ───────────────────────────────────────────────────────────
