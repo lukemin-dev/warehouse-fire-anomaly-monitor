@@ -7,6 +7,7 @@ import json
 import sqlite3
 import os
 import threading
+import time
 
 app = Flask(__name__)
 DB_PATH = os.path.expanduser(os.getenv('FIRE_DB_PATH', '~/warehouse-server/sensor.db'))
@@ -17,7 +18,7 @@ MODEL_READY    = False
 MIN_TRAIN_ROWS = 10
 model          = None
 LAST_ALERT_TS  = { 'gas': 0, 'flame': 0, 'ai': 0 }  # 각각 독립 쿨다운
-ALERT_COOLDOWN = 10  # 초
+ALERT_COOLDOWN = 10  # 초. 값을 잰 시각으로 센다
 DATA_TIMEOUT   = 10  # 초. 라즈베리파이는 2초마다 보내므로, 이만큼 비면 끊긴 것으로 본다
 
 # 학습 완료 전 초기 임계값 (첫 학습 후 자동 갱신됨)
@@ -156,11 +157,22 @@ def predict_anomaly(features: list[float]) -> bool:
     result = model.predict([features])
     return result[0] == -1
 
+# ── 경고 쿨다운 ────────────────────────────────────────────────────
+# 연결이 끊겼다 이어지면 몇 분 동안의 값이 한꺼번에 들어온다. 받은 시각으로 세면
+# 그사이의 경고가 첫 번째만 남고 빠지므로, 라즈베리파이가 값을 잰 시각으로 센다.
+def measured_at(ts) -> float:
+    try:
+        return datetime.fromisoformat(ts).timestamp()
+    except (TypeError, ValueError):
+        return time.time()  # 읽을 수 없는 형식이면 받은 시각을 쓴다
+
+def cooldown_over(kind: str, now: float) -> bool:
+    # 라즈베리파이의 시계가 뒤로 맞춰져도 경고가 막히지 않게, 앞뒤 상관없이 차이만 본다
+    return abs(now - LAST_ALERT_TS[kind]) >= ALERT_COOLDOWN
+
 # ── API ────────────────────────────────────────────────────────────
 @app.route('/api/event', methods=['POST'])
 def receive_event():
-    global LAST_ALERT_TS
-    import time
     data        = request.get_json()
     received_at = datetime.now(KST).strftime('%Y-%m-%d %H:%M:%S')
 
@@ -183,15 +195,15 @@ def receive_event():
         ''', (data['ts'], mq2_ao, flame_ao, received_at, 1 if is_anomaly else 0))
 
         # 가스/불꽃 각각 독립 쿨다운 적용
-        now = time.time()
-        if mq2_triggered and (now - LAST_ALERT_TS['gas']) >= ALERT_COOLDOWN:
+        now = measured_at(data['ts'])
+        if mq2_triggered and cooldown_over('gas', now):
             conn.execute('''
                 INSERT INTO alerts (ts, type, mq2_ao, flame_ao, ai_anomaly)
                 VALUES (?, ?, ?, ?, ?)
             ''', (data['ts'], 'ANOMALY_GAS', mq2_ao, flame_ao, 1))
             LAST_ALERT_TS['gas'] = now
 
-        if flame_triggered and (now - LAST_ALERT_TS['flame']) >= ALERT_COOLDOWN:
+        if flame_triggered and cooldown_over('flame', now):
             conn.execute('''
                 INSERT INTO alerts (ts, type, mq2_ao, flame_ao, ai_anomaly)
                 VALUES (?, ?, ?, ?, ?)
@@ -200,7 +212,7 @@ def receive_event():
 
         # 둘 다 아닌데 AI만 이상 감지한 경우
         if is_anomaly and not mq2_triggered and not flame_triggered:
-            if (now - LAST_ALERT_TS['ai']) >= ALERT_COOLDOWN:
+            if cooldown_over('ai', now):
                 conn.execute('''
                     INSERT INTO alerts (ts, type, mq2_ao, flame_ao, ai_anomaly)
                     VALUES (?, ?, ?, ?, ?)
