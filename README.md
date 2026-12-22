@@ -74,6 +74,8 @@ export FIRE_SERVER_URL=http://<SERVER_HOST>:5000/api/event
 python sensor_test.py
 ```
 
+값이 서버까지 들어오는지는 `http://<SERVER_HOST>:5000/health`에서 확인합니다. 10초 넘게 새 값이 없으면 `data_stopped`가 `true`로 나옵니다.
+
 앱:
 
 ```bash

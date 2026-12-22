@@ -159,6 +159,7 @@ AWS EC2 Flask 서버
 | GET | /api/latest | 최신 센서값 1건 |
 | GET | /api/readings | 최근 100건 |
 | GET | /api/alerts | 경고 이력 50건 |
+| GET | /health | DB와 센서 데이터 수신 상태 |
 | GET | /api/ai/status | AI 모델 상태 |
 | GET | /dashboard | 웹 모니터링 대시보드 |
 

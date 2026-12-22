@@ -16,6 +16,7 @@ MIN_TRAIN_ROWS = 10
 model          = None
 LAST_ALERT_TS  = { 'gas': 0, 'flame': 0, 'ai': 0 }  # 각각 독립 쿨다운
 ALERT_COOLDOWN = 10  # 초
+DATA_TIMEOUT   = 10  # 초. 라즈베리파이는 2초마다 보내므로, 이만큼 비면 끊긴 것으로 본다
 
 # 학습 완료 전 초기 임계값 (첫 학습 후 자동 갱신됨)
 MQ2_AO_THRESHOLD   = 300
@@ -234,6 +235,28 @@ def get_latest():
             'SELECT * FROM readings ORDER BY id DESC LIMIT 1'
         ).fetchone()
     return _json_response(dict(row) if row else {})
+
+@app.route('/health', methods=['GET'])
+def health():
+    try:
+        with get_db() as conn:
+            row = conn.execute(
+                'SELECT received_at FROM readings ORDER BY id DESC LIMIT 1'
+            ).fetchone()
+    except sqlite3.Error as e:
+        print(f"[DB] 읽기 오류: {e}")
+        return _json_response({"db_ok": False, "last_received_at": None, "data_stopped": None}), 503
+
+    if row is None:
+        return _json_response({"db_ok": True, "last_received_at": None, "data_stopped": True})
+
+    last    = datetime.strptime(row['received_at'], '%Y-%m-%d %H:%M:%S').replace(tzinfo=KST)
+    elapsed = (datetime.now(KST) - last).total_seconds()
+    return _json_response({
+        "db_ok":            True,
+        "last_received_at": row['received_at'],
+        "data_stopped":     elapsed > DATA_TIMEOUT,
+    })
 
 @app.route('/api/ai/status', methods=['GET'])
 def ai_status():
