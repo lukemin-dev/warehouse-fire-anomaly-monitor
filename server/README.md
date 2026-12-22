@@ -20,6 +20,7 @@ python app.py
 | GET | `/api/latest` | 최신 센서 데이터 |
 | GET | `/api/readings` | 최근 센서 데이터 |
 | GET | `/api/alerts` | 경고 이력 |
+| GET | `/health` | DB와 센서 데이터 수신 상태 |
 | GET | `/api/ai/status` | AI 모델 상태 |
 | POST | `/api/ai/retrain` | 모델 재학습 |
 | POST | `/api/ai/reset` | 데이터 및 모델 초기화 |

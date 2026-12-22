@@ -3,6 +3,7 @@
 import importlib
 import sys
 import time
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -190,6 +191,36 @@ def test_same_alert_is_not_repeated_for_10_seconds(server):
     server.LAST_ALERT_TS['gas'] -= 10  # 10초가 지난 것으로 친다
     send(server, GAS)
     assert alert_types(server) == ['ANOMALY_GAS', 'ANOMALY_GAS']
+
+
+# ── 상태 확인 ──────────────────────────────────────────────────────
+def test_health_before_and_after_the_first_reading(server):
+    assert get(server, '/health') == \
+        {'db_ok': True, 'last_received_at': None, 'data_stopped': True}
+
+    send(server, NORMAL)
+    assert get(server, '/health') == {
+        'db_ok': True,
+        'last_received_at': get(server, '/api/latest')['received_at'],
+        'data_stopped': False,
+    }
+
+
+@pytest.mark.parametrize('seconds, stopped', [(8, False), (12, True)])
+def test_health_tells_when_readings_have_stopped(server, seconds, stopped):
+    send(server, NORMAL)
+    received_at = datetime.now(server.KST) - timedelta(seconds=seconds)
+    with server.get_db() as conn:
+        conn.execute('UPDATE readings SET received_at = ?',
+                     (received_at.strftime('%Y-%m-%d %H:%M:%S'),))
+    assert get(server, '/health')['data_stopped'] is stopped
+
+
+def test_health_is_503_when_the_db_cannot_be_read(server, tmp_path):
+    server.DB_PATH = str(tmp_path / 'missing' / 'sensor.db')
+    res = server.app.test_client().get('/health')
+    assert res.status_code == 503
+    assert res.get_json() == {'db_ok': False, 'last_received_at': None, 'data_stopped': None}
 
 
 # ── 초기화와 웹 화면 ───────────────────────────────────────────────
