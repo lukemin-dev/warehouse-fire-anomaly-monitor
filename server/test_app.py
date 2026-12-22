@@ -216,6 +216,26 @@ def test_same_alert_is_not_repeated_for_10_seconds(server):
     assert alert_types(server) == ['ANOMALY_GAS', 'ANOMALY_GAS']
 
 
+def test_alerts_from_an_outage_are_all_recorded(server):
+    # 끊긴 동안 5분 간격으로 가스가 두 번 감지됐고, 다시 연결되자 라즈베리파이가 한꺼번에 보낸 경우
+    train(server)
+    send(server, GAS,    ts='2026-06-15T14:00:00+09:00')
+    send(server, GAS,    ts='2026-06-15T14:00:02+09:00')
+    send(server, NORMAL, ts='2026-06-15T14:00:04+09:00')
+    send(server, GAS,    ts='2026-06-15T14:05:00+09:00')
+    assert [a['ts'] for a in get(server, '/api/alerts')] == \
+        ['2026-06-15T14:05:00+09:00', '2026-06-15T14:00:00+09:00']
+
+
+@pytest.mark.parametrize('ts', ['2026-06-15T13:00:00+09:00', '형식이 다른 시각'])
+def test_a_wrong_clock_does_not_silence_alerts(server, ts):
+    # 앞서 가던 라즈베리파이 시계가 한 시간 뒤로 맞춰지거나, 시각을 읽을 수 없는 경우
+    train(server)
+    send(server, GAS, ts='2026-06-15T14:00:00+09:00')
+    send(server, GAS, ts=ts)
+    assert len(alert_types(server)) == 2
+
+
 # ── 상태 확인 ──────────────────────────────────────────────────────
 def test_health_before_and_after_the_first_reading(server):
     assert get(server, '/health') == \
