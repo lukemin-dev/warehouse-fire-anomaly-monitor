@@ -24,3 +24,30 @@ jobs:
 
       - name: Run tests
         run: python -m pytest
+
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # 휴대폰 없이 볼 수 있는 것만 확인한다: 앱이 묶이는지, .env의 서버 주소가 들어가는지
+      - name: Build the app bundle
+        run: npx expo export --platform android --no-bytecode --output-dir "$RUNNER_TEMP/app"
+        env:
+          EXPO_PUBLIC_SERVER_URL: http://address-from-env.test:5000
+
+      - name: Check that the bundle has the server address
+        run: grep -rq "address-from-env.test" "$RUNNER_TEMP/app"

@@ -1,10 +1,12 @@
 declare const process: {
-  env?: {
+  env: {
     EXPO_PUBLIC_SERVER_URL?: string;
   };
 };
 
-const configuredServer = process.env?.EXPO_PUBLIC_SERVER_URL?.trim();
+// Expo는 정확히 process.env.EXPO_PUBLIC_이름 으로 적은 곳만 빌드할 때 .env의 값으로 바꿔 준다.
+// process.env?. 로 쓰면 바뀌지 않아서, 설치한 앱이 localhost로 연결한다.
+const configuredServer = process.env.EXPO_PUBLIC_SERVER_URL?.trim();
 
 export const SERVER_URL =
   configuredServer && configuredServer.length > 0

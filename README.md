@@ -98,7 +98,7 @@ pip install -r server/requirements-dev.txt -r raspberrypi/requirements-dev.txt
 python -m pytest
 ```
 
-PR을 올리거나 main에 합칠 때 GitHub Actions에서도 같은 테스트가 돌아갑니다.
+PR을 올리거나 main에 합칠 때 GitHub Actions에서도 같은 테스트가 돌아갑니다. 앱은 아직 테스트가 없어서, 앱 번들이 만들어지는지와 `.env`의 서버 주소가 들어가는지만 확인합니다.
 
 ## 문서
 
