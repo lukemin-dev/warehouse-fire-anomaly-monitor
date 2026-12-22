@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Font, Radius } from '../theme';
 import { SensorCard } from '../components/SensorCard';
 import { StatusBadge } from '../components/StatusBadge';
+import { lastSeenText, staleReason } from '../utils/connection';
 import type { AppState } from '../types';
 
 interface Props {
@@ -20,6 +21,17 @@ export function DashboardScreen({ state }: Props) {
   const { sensor, device, network, threshold } = state;
   const anyAlert = sensor.anomaly;
 
+  // 센서 값이 끊기면 마지막 값이 정상이었어도 '정상 상태'라고 하지 않는다.
+  // 마지막 값이 이상이었다면 경고는 그대로 두고, 값이 끊겼다는 것도 알린다.
+  const stale    = staleReason(network, device.status);
+  const lastSeen = lastSeenText(device.lastSeen);
+  const hasReading = sensor.ts !== '';
+  const banner =
+    anyAlert ? { icon: 'warning' as const, color: Colors.danger, title: '이상 징후 감지',
+                 sub: stale ? `${stale}\n마지막 값: ${lastSeen}` : '즉시 확인이 필요합니다' } :
+    stale    ? { icon: 'alert-circle' as const, color: Colors.warning, title: stale, sub: `마지막 값: ${lastSeen}` } :
+               { icon: 'checkmark-circle' as const, color: Colors.success, title: '정상 상태', sub: '모든 센서가 정상 범위입니다' };
+
   const networkVariant =
     network === 'connected' ? 'success' :
     network === 'retrying'  ? 'warning' : 'danger';
@@ -28,7 +40,13 @@ export function DashboardScreen({ state }: Props) {
     network === 'connected' ? '연결됨' :
     network === 'retrying'  ? '재연결 중' : '오프라인';
 
-  const deviceVariant = device.status === 'online' ? 'success' : 'danger';
+  const deviceVariant =
+    device.status === 'online'  ? 'success' :
+    device.status === 'unknown' ? 'warning' : 'danger';
+
+  const deviceLabel =
+    device.status === 'online'  ? '온라인' :
+    device.status === 'unknown' ? '알 수 없음' : '오프라인';
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -46,19 +64,11 @@ export function DashboardScreen({ state }: Props) {
         </View>
 
         {/* 전체 상태 배너 */}
-        <View style={[styles.banner, anyAlert ? styles.bannerDanger : styles.bannerOk]}>
-          <Ionicons
-            name={anyAlert ? 'warning' : 'checkmark-circle'}
-            size={32}
-            color={anyAlert ? Colors.danger : Colors.success}
-          />
-          <View style={{ marginLeft: 14 }}>
-            <Text style={[styles.bannerTitle, { color: anyAlert ? Colors.danger : Colors.success }]}>
-              {anyAlert ? '이상 징후 감지' : '정상 상태'}
-            </Text>
-            <Text style={styles.bannerSub}>
-              {anyAlert ? '즉시 확인이 필요합니다' : '모든 센서가 정상 범위입니다'}
-            </Text>
+        <View style={[styles.banner, { backgroundColor: banner.color + '11', borderColor: banner.color + '55' }]}>
+          <Ionicons name={banner.icon} size={32} color={banner.color} />
+          <View style={{ marginLeft: 14, flex: 1 }}>
+            <Text style={[styles.bannerTitle, { color: banner.color }]}>{banner.title}</Text>
+            <Text style={styles.bannerSub}>{banner.sub}</Text>
           </View>
         </View>
 
@@ -91,22 +101,25 @@ export function DashboardScreen({ state }: Props) {
         {activeTab === 'sensor' && (
           <View style={styles.tabContent}>
             {(() => {
-              const gasAlert   = sensor.mq2Ao   >= threshold.gasThreshold;
-              const flameAlert = sensor.flameAo <= threshold.flameThreshold;
+              const gasAlert   = hasReading && sensor.mq2Ao   >= threshold.gasThreshold;
+              const flameAlert = hasReading && sensor.flameAo <= threshold.flameThreshold;
+              const notice     = !hasReading ? '값 없음' : stale ? '이전 값' : undefined;
               return (
                 <>
                   <SensorCard
                     title="가스 / 연기 (MQ-2)"
                     icon="flame-outline"
                     triggered={gasAlert}
-                    value={gasAlert ? '이상 감지' : '정상'}
+                    notice={notice}
+                    value={!hasReading ? '-' : gasAlert ? '이상 감지' : '정상'}
                     sub={`AO: ${sensor.mq2Ao} / 1023`}
                   />
                   <SensorCard
                     title="불꽃 감지 (SEN040132)"
                     icon="eye-outline"
                     triggered={flameAlert}
-                    value={flameAlert ? '이상 감지' : '정상'}
+                    notice={notice}
+                    value={!hasReading ? '-' : flameAlert ? '이상 감지' : '정상'}
                     sub={`AO: ${sensor.flameAo} / 1023`}
                   />
                 </>
@@ -138,7 +151,7 @@ export function DashboardScreen({ state }: Props) {
                 <Ionicons name="hardware-chip-outline" size={22} color={Colors.textSecondary} />
                 <Text style={styles.statusCardLabel}>라즈베리파이</Text>
                 <StatusBadge
-                  label={device.status === 'online' ? '온라인' : '오프라인'}
+                  label={deviceLabel}
                   variant={deviceVariant}
                 />
               </View>
@@ -151,8 +164,8 @@ export function DashboardScreen({ state }: Props) {
               <DetailRow icon="globe-outline"       label="IP 주소"    value={device.ip} />
               <DetailRow
                 icon="sync-outline"
-                label="마지막 응답"
-                value={new Date(device.lastSeen).toLocaleTimeString('ko-KR')}
+                label="마지막 값"
+                value={lastSeen}
                 last
               />
             </View>
@@ -194,8 +207,6 @@ const styles = StyleSheet.create({
     padding: 18,
     borderWidth: 1,
   },
-  bannerOk:     { backgroundColor: Colors.success + '11', borderColor: Colors.success + '44' },
-  bannerDanger: { backgroundColor: Colors.danger  + '11', borderColor: Colors.danger  + '66' },
   bannerTitle:  { fontSize: Font.lg, fontWeight: '700' },
   bannerSub:    { fontSize: Font.sm, color: Colors.textSecondary, marginTop: 2 },
 

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { AppState, SensorReading, AlertLog } from '../types';
 import { SERVER_HOST_LABEL, SERVER_URL } from '../config/server';
+import { deviceStatus, kstToIso } from '../utils/connection';
 
 const POLL_MS = 3000;
 
@@ -23,17 +24,19 @@ export function useServerData() {
 
   const fetchAll = async () => {
     try {
-      const [latestRes, readingsRes, alertsRes, aiRes] = await Promise.all([
+      const [latestRes, readingsRes, alertsRes, aiRes, healthRes] = await Promise.all([
         fetch(`${SERVER_URL}/api/latest`),
         fetch(`${SERVER_URL}/api/readings`),
         fetch(`${SERVER_URL}/api/alerts`),
         fetch(`${SERVER_URL}/api/ai/status`),
+        fetch(`${SERVER_URL}/health`),
       ]);
 
       const latest:   any   = await safeJson(latestRes)   ?? {};
       const readings: any[] = await safeJson(readingsRes) ?? [];
       const alerts:   any[] = await safeJson(alertsRes)   ?? [];
       const ai:       any   = await safeJson(aiRes)       ?? {};
+      const health:   any   = await safeJson(healthRes);  // 예전 서버면 null
 
       thresholdRef.current = {
         mq2:   ai.mq2_ao_threshold   ?? 300,
@@ -67,8 +70,8 @@ export function useServerData() {
         network: 'connected',
         device: {
           ...prev.device,
-          status:   'online',
-          lastSeen: latest.received_at ?? new Date().toISOString(),
+          status:   deviceStatus(health),
+          lastSeen: latest.received_at ? kstToIso(latest.received_at) : prev.device.lastSeen,
         },
         alerts:    alerts.map(toAlert),
         threshold: { gasThreshold: thresholdRef.current.mq2, flameThreshold: thresholdRef.current.flame },
@@ -77,7 +80,7 @@ export function useServerData() {
       setState(prev => ({
         ...prev,
         network: 'disconnected',
-        device: { ...prev.device, status: 'offline' },
+        device: { ...prev.device, status: 'unknown' },  // 서버에 닿지 않으면 라즈베리파이가 켜져 있는지 알 수 없다
       }));
     }
   };

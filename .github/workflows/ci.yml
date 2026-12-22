@@ -43,6 +43,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run tests
+        run: npm test
+
       # 휴대폰 없이 볼 수 있는 것만 확인한다: 앱이 묶이는지, .env의 값이 들어가는지
       - name: Build the app bundle
         run: npx expo export --platform android --no-bytecode --output-dir "$RUNNER_TEMP/app"
