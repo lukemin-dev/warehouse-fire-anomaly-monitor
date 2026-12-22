@@ -22,6 +22,8 @@ python app.py
 | GET | `/api/alerts` | 경고 이력 |
 | GET | `/health` | DB와 센서 데이터 수신 상태 |
 | GET | `/api/ai/status` | AI 모델 상태 |
-| POST | `/api/ai/retrain` | 모델 재학습 |
-| POST | `/api/ai/reset` | 데이터 및 모델 초기화 |
+| POST | `/api/ai/retrain` | 모델 재학습 (토큰 필요) |
+| POST | `/api/ai/reset` | 데이터 및 모델 초기화 (토큰 필요) |
 | GET | `/dashboard` | 웹 대시보드 |
+
+토큰은 `FIRE_ADMIN_TOKEN` 환경 변수로 정합니다. 정하지 않으면 토큰 없이 누구나 재학습과 초기화를 할 수 있습니다.
