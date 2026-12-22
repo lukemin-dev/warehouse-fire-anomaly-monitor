@@ -107,14 +107,13 @@ npm start
 - [API 명세](docs/api.md)
 - [시연 시나리오](docs/demo-scenario.md)
 - [개선 로드맵](docs/improvement-roadmap.md)
-- [면접 대비 Q&A](docs/interview-prep.md)
 - [2026-05-07 진행 현황](docs/progress-2026-05-07.md)
 - [2026-05-15 진행 현황](docs/progress-2026-05-15.md)
 
 ## 시연 화면
 
-![모바일 대시보드](assets/screenshots/mobile-dashboard.jpg)
-![실시간 그래프](assets/screenshots/mobile-graph.jpg)
+![모바일 대시보드](assets/screenshots/mobile-graph.jpg)
+![실시간 그래프](assets/screenshots/mobile-dashboard.jpg)
 ![경고 이력](assets/screenshots/mobile-alerts.jpg)
 
 ## 주의사항
