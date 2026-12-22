@@ -111,8 +111,9 @@ def train_model(skip_anomalies=False):
             features.append([r['mq2_ao'], r['flame_ao'], mq2_avg, flame_avg, mq2_max, flame_max])
 
         X = np.array(features)
-        model = IsolationForest(contamination=0.01, random_state=42)
-        model.fit(X)
+        new_model = IsolationForest(contamination=0.01, random_state=42)
+        new_model.fit(X)
+        model = new_model  # 학습이 끝난 뒤에 바꾼다. 그 전에 들어온 값은 쓰던 모델로 판단한다
 
         # 임계값 자동 계산 (평균 + 2σ)
         mq2_vals   = [r['mq2_ao']   for r in all_rows]

@@ -2,6 +2,7 @@
 # 평소 값과 이상한 값을 흉내 내어 보내고, 저장과 경고가 맞는지 본다
 import importlib
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 
@@ -139,6 +140,27 @@ def test_retrain_api_accepts_a_new_normal_level(server):
         time.sleep(0.05)
     assert get(server, '/api/ai/status')['flame_ao_threshold'] == 690
     assert send(server, (12, 700)) == 'ok'
+
+
+def test_old_model_is_used_until_training_has_finished(server, monkeypatch):
+    from sklearn.ensemble import IsolationForest
+    train(server)
+    fit, started, finish = IsolationForest.fit, threading.Event(), threading.Event()
+
+    def slow_fit(self, X):  # 시험하는 동안 학습이 끝나지 않게 붙잡아 둔다
+        started.set()
+        finish.wait(10)
+        return fit(self, X)
+
+    monkeypatch.setattr(IsolationForest, 'fit', slow_fit)
+    training = threading.Thread(target=server.train_model)
+    training.start()
+    started.wait(10)
+    try:
+        assert send(server, GAS) == 'anomaly'
+    finally:
+        finish.set()
+        training.join()
 
 
 # ── 경고 ───────────────────────────────────────────────────────────
