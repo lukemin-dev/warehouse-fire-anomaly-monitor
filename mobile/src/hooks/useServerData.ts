@@ -32,15 +32,16 @@ export function useServerData() {
         fetch(`${SERVER_URL}/health`),
       ]);
 
-      const latest:   any   = await safeJson(latestRes)   ?? {};
-      const readings: any[] = await safeJson(readingsRes) ?? [];
-      const alerts:   any[] = await safeJson(alertsRes)   ?? [];
-      const ai:       any   = await safeJson(aiRes)       ?? {};
-      const health:   any   = await safeJson(healthRes);  // 예전 서버면 null
+      // 서버가 오류로 답하면 null이다. 그때는 받아 둔 값을 지우지 않는다. 경고가 없다고 보이면 안 된다
+      const latest:   any          = await safeJson(latestRes);
+      const readings: any[] | null = await safeJson(readingsRes);
+      const alerts:   any[] | null = await safeJson(alertsRes);
+      const ai:       any          = await safeJson(aiRes)       ?? {};
+      const health:   any          = await safeJson(healthRes);  // 예전 서버면 null
 
       thresholdRef.current = {
-        mq2:   ai.mq2_ao_threshold   ?? 300,
-        flame: ai.flame_ao_threshold ?? 500,
+        mq2:   ai.mq2_ao_threshold   ?? thresholdRef.current.mq2,
+        flame: ai.flame_ao_threshold ?? thresholdRef.current.flame,
       };
 
       const toReading = (row: any): SensorReading => ({
@@ -61,19 +62,18 @@ export function useServerData() {
         flameAo: row.flame_ao ?? 0,
       });
 
-      const newHistory = readings.slice(0, 30).reverse().map(toReading);
-      setHistory(newHistory);
+      if (readings) setHistory(readings.slice(0, 30).reverse().map(toReading));
 
       setState(prev => ({
         ...prev,
-        sensor:  Object.keys(latest).length > 0 ? toReading(latest) : prev.sensor,
+        sensor:  latest && Object.keys(latest).length > 0 ? toReading(latest) : prev.sensor,
         network: 'connected',
         device: {
           ...prev.device,
-          status:   deviceStatus(health),
-          lastSeen: latest.received_at ? kstToIso(latest.received_at) : prev.device.lastSeen,
+          status:   latest ? deviceStatus(health) : 'unknown',  // 지금 값을 받지 못했으면 '정상'이라고 하지 않는다
+          lastSeen: latest?.received_at ? kstToIso(latest.received_at) : prev.device.lastSeen,
         },
-        alerts:    alerts.map(toAlert),
+        alerts:    alerts ? alerts.map(toAlert) : prev.alerts,
         threshold: { gasThreshold: thresholdRef.current.mq2, flameThreshold: thresholdRef.current.flame },
       }));
     } catch {
