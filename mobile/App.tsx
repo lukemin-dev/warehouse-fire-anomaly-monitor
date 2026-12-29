@@ -60,7 +60,7 @@ export default function App() {
           name="Alerts"
           options={{ title: '경고', tabBarBadge: unreadAlerts > 0 ? unreadAlerts : undefined }}
         >
-          {() => <AlertsScreen alerts={state.alerts} />}
+          {() => <AlertsScreen alerts={state.alerts} stale={state.alertsStale} />}
         </Tab.Screen>
 
         <Tab.Screen name="Settings" options={{ title: '설정' }}>

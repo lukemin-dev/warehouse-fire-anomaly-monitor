@@ -29,6 +29,7 @@ export function useMockData() {
     },
     network:   'connected',
     alerts:    INITIAL_ALERTS,
+    alertsStale: false,
     threshold: { gasThreshold: 400, flameThreshold: 500 },
   });
 

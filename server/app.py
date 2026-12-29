@@ -63,10 +63,13 @@ def init_db():
 
 init_db()
 
+# 숫자가 아닌 값(NULL, 문자)이 하나라도 섞이면 평균을 구할 수 없어 판단과 학습이 멈추므로 뺀다
+NUMBERS_ONLY = "typeof(mq2_ao) IN ('integer', 'real') AND typeof(flame_ao) IN ('integer', 'real')"
+
 # ── 피처 추출 ──────────────────────────────────────────────────────
 def extract_features(conn, mq2_ao: int, flame_ao: int) -> list[float]:
     rows = conn.execute(
-        'SELECT mq2_ao, flame_ao FROM readings ORDER BY id DESC LIMIT 10'
+        f'SELECT mq2_ao, flame_ao FROM readings WHERE {NUMBERS_ONLY} ORDER BY id DESC LIMIT 10'
     ).fetchall()
 
     if rows:
@@ -92,7 +95,7 @@ def train_model(skip_anomalies=False):
         anomaly_filter = 'AND anomaly = 0' if skip_anomalies else ''
         with get_db() as conn:
             all_rows = conn.execute(
-                f"SELECT mq2_ao, flame_ao FROM readings WHERE mq2_ao < {MQ2_AO_THRESHOLD} {anomaly_filter} ORDER BY id DESC LIMIT 10"
+                f"SELECT mq2_ao, flame_ao FROM readings WHERE {NUMBERS_ONLY} AND mq2_ao < {MQ2_AO_THRESHOLD} {anomaly_filter} ORDER BY id DESC LIMIT 10"
             ).fetchall()
 
         if len(all_rows) < MIN_TRAIN_ROWS:
@@ -151,7 +154,7 @@ def train_model(skip_anomalies=False):
 train_model(skip_anomalies=True)
 
 def predict_anomaly(features: list[float]) -> bool:
-    if not MODEL_READY or model is None:
+    if model is None or None in features:
         return False
     import numpy as np
     result = model.predict([features])
@@ -171,21 +174,30 @@ def cooldown_over(kind: str, now: float) -> bool:
     return abs(now - LAST_ALERT_TS[kind]) >= ALERT_COOLDOWN
 
 # ── API ────────────────────────────────────────────────────────────
+def sensor_value(value):
+    # 숫자가 아니면 비워 둔다. MCP3008의 값은 0~1023이라, 벗어난 숫자는 가까운 끝값으로 본다
+    if not isinstance(value, (int, float)) or value != value:  # NaN은 자기 자신과도 같지 않다
+        return None
+    return min(max(value, 0), 1023)
+
 @app.route('/api/event', methods=['POST'])
 def receive_event():
     data        = request.get_json()
     received_at = datetime.now(KST).strftime('%Y-%m-%d %H:%M:%S')
 
-    mq2_ao   = data.get('mq2_ao',   0)
-    flame_ao = data.get('flame_ao', 0)
+    mq2_ao   = sensor_value(data.get('mq2_ao',   0))
+    flame_ao = sensor_value(data.get('flame_ao', 0))
+    alerted  = []
 
     with get_db() as conn:
         features   = extract_features(conn, mq2_ao, flame_ao)
         is_anomaly = predict_anomaly(features)
 
-        # 학습된 임계값 초과도 이상치로 처리
-        mq2_triggered   = MODEL_READY and mq2_ao   >= MQ2_AO_THRESHOLD
-        flame_triggered = MODEL_READY and flame_ao <= FLAME_AO_THRESHOLD
+        # 학습된 임계값 초과도 이상치로 처리. 재학습하는 동안에는 쓰던 모델과 임계값으로 판단한다
+        # 한 센서의 값이 비어 있어도 다른 센서로는 경고한다
+        trained         = model is not None
+        mq2_triggered   = trained and mq2_ao   is not None and mq2_ao   >= MQ2_AO_THRESHOLD
+        flame_triggered = trained and flame_ao is not None and flame_ao <= FLAME_AO_THRESHOLD
         if mq2_triggered or flame_triggered:
             is_anomaly = True
 
@@ -201,14 +213,14 @@ def receive_event():
                 INSERT INTO alerts (ts, type, mq2_ao, flame_ao, ai_anomaly)
                 VALUES (?, ?, ?, ?, ?)
             ''', (data['ts'], 'ANOMALY_GAS', mq2_ao, flame_ao, 1))
-            LAST_ALERT_TS['gas'] = now
+            alerted.append('gas')
 
         if flame_triggered and cooldown_over('flame', now):
             conn.execute('''
                 INSERT INTO alerts (ts, type, mq2_ao, flame_ao, ai_anomaly)
                 VALUES (?, ?, ?, ?, ?)
             ''', (data['ts'], 'ANOMALY_FLAME', mq2_ao, flame_ao, 1))
-            LAST_ALERT_TS['flame'] = now
+            alerted.append('flame')
 
         # 둘 다 아닌데 AI만 이상 감지한 경우
         if is_anomaly and not mq2_triggered and not flame_triggered:
@@ -217,7 +229,11 @@ def receive_event():
                     INSERT INTO alerts (ts, type, mq2_ao, flame_ao, ai_anomaly)
                     VALUES (?, ?, ?, ?, ?)
                 ''', (data['ts'], 'ANOMALY', mq2_ao, flame_ao, 1))
-                LAST_ALERT_TS['ai'] = now
+                alerted.append('ai')
+
+    # 저장이 끝난 뒤에 쿨다운을 센다. 저장에 실패한 값은 다시 오는데, 그때 경고가 막히면 안 된다
+    for kind in alerted:
+        LAST_ALERT_TS[kind] = now
 
     # 처음 켰거나 초기화한 뒤에는 값이 충분히 모이는 순간 학습한다 (모자라면 넘어간다)
     if not MODEL_READY:
@@ -321,10 +337,9 @@ def is_admin():
 
 @app.route('/api/ai/retrain', methods=['POST'])
 def retrain():
-    global model, MODEL_READY
+    global MODEL_READY
     if not is_admin():
         return _json_response({"status": "unauthorized"}), 401
-    model       = None
     MODEL_READY = False
     threading.Thread(target=train_model, daemon=True).start()
     return _json_response({"status": "retraining"})
@@ -334,6 +349,12 @@ def reset_data():
     global model, MODEL_READY, MQ2_AO_THRESHOLD, FLAME_AO_THRESHOLD, TRAIN_STATS, LAST_ALERT_TS
     if not is_admin():
         return _json_response({"status": "unauthorized"}), 401
+    # 먼저 지운다. 지우지 못했는데 모델만 없애면, 남은 값과 새로 온 값으로 다시 학습해 버린다
+    with get_db() as conn:
+        conn.execute('DELETE FROM readings')
+        conn.execute('DELETE FROM alerts')
+        conn.execute('DELETE FROM sqlite_sequence WHERE name="readings"')
+        conn.execute('DELETE FROM sqlite_sequence WHERE name="alerts"')
     model              = None
     MODEL_READY        = False
     MQ2_AO_THRESHOLD   = 300
@@ -343,11 +364,6 @@ def reset_data():
         "mq2_mean": 0, "mq2_std": 0, "mq2_threshold": 300,
         "flame_mean": 0, "flame_std": 0, "flame_threshold": 500,
     }
-    with get_db() as conn:
-        conn.execute('DELETE FROM readings')
-        conn.execute('DELETE FROM alerts')
-        conn.execute('DELETE FROM sqlite_sequence WHERE name="readings"')
-        conn.execute('DELETE FROM sqlite_sequence WHERE name="alerts"')
     return _json_response({"status": "reset"})
 
 @app.route('/api/ai/history', methods=['GET'])
@@ -397,12 +413,12 @@ def dashboard():
     alerts = [dict(a) for a in alerts]
 
     labels       = [r['received_at'][11:19] for r in rows]
-    mq2_ao_data  = [r['mq2_ao']   for r in rows]
-    flame_ao_data= [r['flame_ao'] for r in rows]
+    mq2_ao_data  = [r['mq2_ao']   or 0 for r in rows]  # 비어 있는 값은 앱처럼 0으로 그린다
+    flame_ao_data= [r['flame_ao'] or 0 for r in rows]
     anomaly_data = [r['anomaly']  for r in rows]
 
-    latest_mq2   = rows[-1]['mq2_ao']   if rows else 0
-    latest_flame = rows[-1]['flame_ao'] if rows else 0
+    latest_mq2   = mq2_ao_data[-1]   if rows else 0
+    latest_flame = flame_ao_data[-1] if rows else 0
 
     TYPE_LABEL = {
         'FIRE':      '화재',

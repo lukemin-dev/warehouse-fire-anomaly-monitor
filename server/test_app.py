@@ -1,9 +1,11 @@
 # 센서 없이 서버를 확인하는 테스트
 # 평소 값과 이상한 값을 흉내 내어 보내고, 저장과 경고가 맞는지 본다
 import importlib
+import sqlite3
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 import pytest
@@ -50,6 +52,19 @@ def train(server):
 
 def alert_types(server):
     return [a['type'] for a in get(server, '/api/alerts')]
+
+
+@contextmanager
+def busy_db(server, monkeypatch):
+    # 다른 연결이 DB를 읽는 중이라 저장이 실패하는 상황. 원래 5초를 기다리지만 여기서는 바로 포기한다
+    connect = sqlite3.connect
+    reader = connect(server.DB_PATH)
+    reader.execute('BEGIN')
+    reader.execute('SELECT * FROM readings').fetchone()
+    with monkeypatch.context() as m:
+        m.setattr(sqlite3, 'connect', lambda path: connect(path, timeout=0))
+        yield
+    reader.close()
 
 
 # ── 저장 ───────────────────────────────────────────────────────────
@@ -164,6 +179,15 @@ def test_old_model_is_used_until_training_has_finished(server, monkeypatch):
         training.join()
 
 
+def test_old_model_is_used_after_retrain_is_requested(server, monkeypatch):
+    train(server)
+    monkeypatch.setattr(server, 'train_model', lambda: None)  # 재학습이 아직 끝나지 않은 때
+    server.app.test_client().post('/api/ai/retrain')
+
+    assert send(server, GAS) == 'anomaly'
+    assert alert_types(server) == ['ANOMALY_GAS']
+
+
 # ── 경고 ───────────────────────────────────────────────────────────
 def test_no_alert_before_training(server):
     assert send(server, (900, 100)) == 'ok'
@@ -236,6 +260,47 @@ def test_a_wrong_clock_does_not_silence_alerts(server, ts):
     assert len(alert_types(server)) == 2
 
 
+@pytest.mark.parametrize('broken', [
+    (None, 811), ('abc', 811), (float('nan'), 811), (12, None),
+])
+def test_a_broken_reading_does_not_stop_alerts(server, broken):
+    for values in [NORMAL] * 4 + [broken] + [NORMAL] * 6:
+        send(server, values)
+    assert send(server, GAS) == 'anomaly'
+
+    server = start_server()  # 숫자가 아닌 값이 DB에 남아 있어도 다시 학습한다
+    assert send(server, FLAME) == 'anomaly'
+    assert alert_types(server) == ['ANOMALY_FLAME', 'ANOMALY_GAS']
+
+
+@pytest.mark.parametrize('broken', [None, 'abc', float('nan'), [1]])
+def test_the_other_sensor_still_alerts_when_one_is_broken(server, broken):
+    train(server)
+    assert send(server, (broken, 300)) == 'anomaly'
+    assert send(server, (900, broken)) == 'anomaly'
+    assert alert_types(server) == ['ANOMALY_GAS', 'ANOMALY_FLAME']
+    assert server.app.test_client().get('/dashboard').status_code == 200
+
+
+def test_a_value_out_of_range_does_not_hide_the_alerts(server):
+    # 무한대는 JSON으로 읽을 수 없어서, 그대로 저장하면 앱이 경고 이력을 받지 못한다
+    train(server)
+    assert send(server, (float('inf'), 811)) == 'anomaly'
+    alert = get(server, '/api/alerts')[0]
+    assert (alert['type'], alert['mq2_ao']) == ('ANOMALY_GAS', 1023)
+
+
+def test_alert_is_recorded_when_a_failed_reading_is_sent_again(server, monkeypatch):
+    train(server)
+    reading = {'ts': '2026-06-15T14:00:00+09:00', 'mq2_ao': 900, 'flame_ao': 811}
+    with busy_db(server, monkeypatch):
+        assert server.app.test_client().post('/api/event', json=reading).status_code == 500
+    assert alert_types(server) == []
+
+    send(server, GAS, ts=reading['ts'])  # 라즈베리파이는 실패한 값을 그대로 다시 보낸다
+    assert alert_types(server) == ['ANOMALY_GAS']
+
+
 # ── 상태 확인 ──────────────────────────────────────────────────────
 def test_health_before_and_after_the_first_reading(server):
     assert get(server, '/health') == \
@@ -301,6 +366,16 @@ def test_reset_api_clears_data_and_model(server):
     status = get(server, '/api/ai/status')
     assert status['model_ready'] is False
     assert (status['mq2_ao_threshold'], status['flame_ao_threshold']) == (300, 500)
+
+
+def test_failed_reset_keeps_the_model(server, monkeypatch):
+    train(server)
+    with busy_db(server, monkeypatch):
+        assert server.app.test_client().post('/api/ai/reset').status_code == 500
+
+    assert len(get(server, '/api/readings')) == 10
+    assert send(server, FLAME) == 'anomaly'
+    assert get(server, '/api/ai/status')['flame_ao_threshold'] == 801
 
 
 def test_dashboard_opens_with_and_without_data(server):
