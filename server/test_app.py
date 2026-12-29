@@ -273,6 +273,23 @@ def test_a_broken_reading_does_not_stop_alerts(server, broken):
     assert alert_types(server) == ['ANOMALY_FLAME', 'ANOMALY_GAS']
 
 
+@pytest.mark.parametrize('broken', [None, 'abc', float('nan'), [1]])
+def test_the_other_sensor_still_alerts_when_one_is_broken(server, broken):
+    train(server)
+    assert send(server, (broken, 300)) == 'anomaly'
+    assert send(server, (900, broken)) == 'anomaly'
+    assert alert_types(server) == ['ANOMALY_GAS', 'ANOMALY_FLAME']
+    assert server.app.test_client().get('/dashboard').status_code == 200
+
+
+def test_a_value_out_of_range_does_not_hide_the_alerts(server):
+    # 무한대는 JSON으로 읽을 수 없어서, 그대로 저장하면 앱이 경고 이력을 받지 못한다
+    train(server)
+    assert send(server, (float('inf'), 811)) == 'anomaly'
+    alert = get(server, '/api/alerts')[0]
+    assert (alert['type'], alert['mq2_ao']) == ('ANOMALY_GAS', 1023)
+
+
 def test_alert_is_recorded_when_a_failed_reading_is_sent_again(server, monkeypatch):
     train(server)
     reading = {'ts': '2026-06-15T14:00:00+09:00', 'mq2_ao': 900, 'flame_ao': 811}

@@ -154,7 +154,7 @@ def train_model(skip_anomalies=False):
 train_model(skip_anomalies=True)
 
 def predict_anomaly(features: list[float]) -> bool:
-    if model is None:
+    if model is None or None in features:
         return False
     import numpy as np
     result = model.predict([features])
@@ -174,13 +174,19 @@ def cooldown_over(kind: str, now: float) -> bool:
     return abs(now - LAST_ALERT_TS[kind]) >= ALERT_COOLDOWN
 
 # ── API ────────────────────────────────────────────────────────────
+def sensor_value(value):
+    # 숫자가 아니면 비워 둔다. MCP3008의 값은 0~1023이라, 벗어난 숫자는 가까운 끝값으로 본다
+    if not isinstance(value, (int, float)) or value != value:  # NaN은 자기 자신과도 같지 않다
+        return None
+    return min(max(value, 0), 1023)
+
 @app.route('/api/event', methods=['POST'])
 def receive_event():
     data        = request.get_json()
     received_at = datetime.now(KST).strftime('%Y-%m-%d %H:%M:%S')
 
-    mq2_ao   = data.get('mq2_ao',   0)
-    flame_ao = data.get('flame_ao', 0)
+    mq2_ao   = sensor_value(data.get('mq2_ao',   0))
+    flame_ao = sensor_value(data.get('flame_ao', 0))
     alerted  = []
 
     with get_db() as conn:
@@ -188,9 +194,10 @@ def receive_event():
         is_anomaly = predict_anomaly(features)
 
         # 학습된 임계값 초과도 이상치로 처리. 재학습하는 동안에는 쓰던 모델과 임계값으로 판단한다
+        # 한 센서의 값이 비어 있어도 다른 센서로는 경고한다
         trained         = model is not None
-        mq2_triggered   = trained and mq2_ao   >= MQ2_AO_THRESHOLD
-        flame_triggered = trained and flame_ao <= FLAME_AO_THRESHOLD
+        mq2_triggered   = trained and mq2_ao   is not None and mq2_ao   >= MQ2_AO_THRESHOLD
+        flame_triggered = trained and flame_ao is not None and flame_ao <= FLAME_AO_THRESHOLD
         if mq2_triggered or flame_triggered:
             is_anomaly = True
 
@@ -406,12 +413,12 @@ def dashboard():
     alerts = [dict(a) for a in alerts]
 
     labels       = [r['received_at'][11:19] for r in rows]
-    mq2_ao_data  = [r['mq2_ao']   for r in rows]
-    flame_ao_data= [r['flame_ao'] for r in rows]
+    mq2_ao_data  = [r['mq2_ao']   or 0 for r in rows]  # 비어 있는 값은 앱처럼 0으로 그린다
+    flame_ao_data= [r['flame_ao'] or 0 for r in rows]
     anomaly_data = [r['anomaly']  for r in rows]
 
-    latest_mq2   = rows[-1]['mq2_ao']   if rows else 0
-    latest_flame = rows[-1]['flame_ao'] if rows else 0
+    latest_mq2   = mq2_ao_data[-1]   if rows else 0
+    latest_flame = flame_ao_data[-1] if rows else 0
 
     TYPE_LABEL = {
         'FIRE':      '화재',
