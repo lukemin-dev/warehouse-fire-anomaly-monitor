@@ -38,5 +38,6 @@ export interface AppState {
   device: DeviceInfo;
   network: NetworkStatus;
   alerts: AlertLog[];
+  alertsStale: boolean;   // 경고 이력을 새로 받지 못하고 있으면 true
   threshold: ThresholdConfig;
 }

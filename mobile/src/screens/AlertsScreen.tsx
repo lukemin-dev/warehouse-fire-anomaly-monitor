@@ -9,6 +9,7 @@ import type { AlertLog } from '../types';
 
 interface Props {
   alerts: AlertLog[];
+  stale: boolean;
 }
 
 const EVENT_META: Record<AlertLog['type'], { label: string; color: string; icon: keyof typeof Ionicons.glyphMap }> = {
@@ -46,7 +47,7 @@ function AlertItem({ item }: { item: AlertLog }) {
   );
 }
 
-export function AlertsScreen({ alerts }: Props) {
+export function AlertsScreen({ alerts, stale }: Props) {
   const counts = alerts.reduce(
     (acc, a) => ({ ...acc, [a.type]: (acc[a.type] ?? 0) + 1 }),
     {} as Record<string, number>,
@@ -56,7 +57,7 @@ export function AlertsScreen({ alerts }: Props) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>경고 이력</Text>
-        <Text style={styles.sub}>총 {alerts.length}건</Text>
+        <Text style={styles.sub}>{stale ? '새 이력을 받지 못했습니다' : `총 ${alerts.length}건`}</Text>
       </View>
 
       {/* 요약 칩 */}
@@ -75,8 +76,12 @@ export function AlertsScreen({ alerts }: Props) {
 
       {alerts.length === 0 ? (
         <View style={styles.empty}>
-          <Ionicons name="checkmark-done-circle" size={52} color={Colors.success} />
-          <Text style={styles.emptyText}>이력 없음</Text>
+          <Ionicons
+            name={stale ? 'alert-circle' : 'checkmark-done-circle'}
+            size={52}
+            color={stale ? Colors.warning : Colors.success}
+          />
+          <Text style={styles.emptyText}>{stale ? '경고 이력을 확인하지 못했습니다' : '이력 없음'}</Text>
         </View>
       ) : (
         <FlatList

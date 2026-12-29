@@ -78,5 +78,23 @@ test('서버가 오류로 답해도 받아 둔 경고, 그래프, 임계값을 �
 test('지금 값을 받지 못하면 대시보드가 정상이라고 하지 않는다', async () => {
   assert.equal((await refresh()).state.device.status, 'online');
   assert.equal((await refresh('/api/latest')).state.device.status, 'unknown');
+  assert.equal((await refresh('/health')).state.device.status, 'unknown');
   assert.equal((await refresh(...Object.keys(ANSWERS))).state.device.status, 'unknown');
+});
+
+test('경고 이력을 새로 받지 못하면 알린다', async () => {
+  assert.equal((await refresh()).state.alertsStale, false);
+  assert.equal((await refresh('/api/alerts')).state.alertsStale, true);
+});
+
+test('서버가 10초 넘게 답하지 않으면 연결할 수 없다고 한다', async (t) => {
+  await refresh();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 11_000 });
+  globalThis.fetch = () => new Promise(() => {});  // 연결은 됐는데 답이 없다
+  poll();
+
+  const { state } = render();
+  assert.deepEqual([state.network, state.device.status, state.alertsStale], ['disconnected', 'unknown', true]);
+  assert.equal(state.alerts.length, 1);
+  assert.equal((await refresh()).state.network, 'connected');  // 다시 답하면 돌아온다
 });

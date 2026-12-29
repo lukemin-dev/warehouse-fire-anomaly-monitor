@@ -105,7 +105,7 @@ export function SettingsScreen() {
   const handleRetrain = () => {
     Alert.alert(
       '모델 재학습',
-      '기존 학습된 모델을 초기화하고 현재 데이터로 다시 학습합니다.\n계속하시겠습니까?',
+      '최근 데이터로 모델을 다시 학습합니다. 끝날 때까지는 쓰던 모델로 판단합니다.\n계속하시겠습니까?',
       [
         { text: '취소', style: 'cancel' },
         {
