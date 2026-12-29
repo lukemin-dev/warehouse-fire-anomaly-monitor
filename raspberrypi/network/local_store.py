@@ -65,27 +65,3 @@ def resend(send) -> bool:
         # 파일이 고장 나도 지금 읽은 값은 보낼 수 있게 True를 돌려준다
         log.warning("[LOCAL STORE] 저장한 값을 다시 보낼 수 없음: %s", e)
         return True
-
-
-def load_pending() -> list[tuple[int, dict]]:
-    """미전송 이벤트 목록 반환 [(id, payload), ...]"""
-    with _connect() as conn:
-        rows = conn.execute(
-            "SELECT id, payload FROM pending_events ORDER BY id"
-        ).fetchall()
-    return [(row[0], json.loads(row[1])) for row in rows]
-
-
-def delete(event_id: int):
-    """전송 성공한 이벤트 삭제"""
-    with _connect() as conn:
-        conn.execute("DELETE FROM pending_events WHERE id = ?", (event_id,))
-    log.debug("[LOCAL STORE] 이벤트 id=%d 삭제", event_id)
-
-
-def increment_retry(event_id: int):
-    with _connect() as conn:
-        conn.execute(
-            "UPDATE pending_events SET retries = retries + 1 WHERE id = ?",
-            (event_id,),
-        )

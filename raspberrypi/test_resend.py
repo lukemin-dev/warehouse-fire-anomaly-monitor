@@ -97,7 +97,10 @@ def test_waiting_readings_are_sent_a_few_at_a_time(pi, monkeypatch):
 def test_nothing_is_stored_while_the_server_answers(pi):
     pi.run(UP, UP, UP)
     assert pi.received == [1, 2, 3]
-    assert local_store.load_pending() == []
+
+    stored = []
+    local_store.resend(stored.append)
+    assert stored == []
 
 
 def test_broken_file_does_not_stop_live_readings(pi):
