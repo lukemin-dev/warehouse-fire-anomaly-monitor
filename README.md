@@ -40,7 +40,7 @@ flowchart LR
 
 | 첫 화면 | 실시간 그래프 | 경고 이력 |
 |---|---|---|
-| ![앱 첫 화면](assets/screenshots/mobile-graph.jpg) | ![실시간 그래프](assets/screenshots/mobile-dashboard.jpg) | ![경고 이력](assets/screenshots/mobile-alerts.jpg) |
+| ![앱 첫 화면](assets/screenshots/mobile-dashboard.jpg) | ![실시간 그래프](assets/screenshots/mobile-graph.jpg) | ![경고 이력](assets/screenshots/mobile-alerts.jpg) |
 
 서버를 연결하기 전, 개발 초기에 예시 값으로 띄운 화면입니다.
 
@@ -110,7 +110,7 @@ npm test   # Node.js 22.18 이상
 
 ## 문서
 
-- [시스템 구성도](docs/architecture.md), [API 명세](docs/api.md), [ERD](docs/erd.md)
+- [시스템 구성도](docs/architecture.md), [API 명세](docs/api.md), [DB 구조](docs/erd.md)
 - [시연 순서](docs/demo-scenario.md), [개발 일정](docs/development-schedule.md)
 - 진행 기록: [5월 7일](docs/progress-2026-05-07.md), [5월 15일](docs/progress-2026-05-15.md)
 - [앞으로 고칠 것](docs/improvement-roadmap.md)

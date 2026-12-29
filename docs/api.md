@@ -26,6 +26,8 @@ http://<SERVER_HOST>:5000
 }
 ```
 
+`ts`, `mq2_ao`, `flame_ao`만 저장합니다. 값이 숫자가 아니면 비워 두고, 0~1023을 벗어나면 가까운 끝값으로 바꿉니다.
+
 ### Response
 
 ```json
@@ -35,6 +37,8 @@ http://<SERVER_HOST>:5000
   "threshold_flame": 500
 }
 ```
+
+이상으로 판정하면 `status`가 `anomaly`입니다.
 
 ## GET /api/latest
 
@@ -55,7 +59,7 @@ http://<SERVER_HOST>:5000
 
 ## GET /api/readings
 
-최근 센서 데이터 목록을 조회합니다. 모바일 앱의 그래프 화면에서 사용합니다.
+최근 센서 데이터 100건을 새것부터 조회합니다. 모바일 앱의 그래프 화면에서 사용합니다.
 
 ### Response
 
@@ -74,7 +78,7 @@ http://<SERVER_HOST>:5000
 
 ## GET /api/alerts
 
-최근 경고 이력을 조회합니다.
+최근 경고 이력 50건을 새것부터 조회합니다.
 
 같은 종류의 경고는 10초에 한 번만 기록합니다. 이때 시간은 서버가 받은 시각이 아니라 라즈베리파이가 값을 잰 시각(`ts`)으로 셉니다.
 
@@ -141,9 +145,30 @@ AI 모델 상태와 자동 계산된 임계값을 조회합니다.
     "flame_std": 5.0,
     "flame_threshold": 500,
     "min_margin": 10
+  },
+  "train_stats": {
+    "mq2_avg": 121.3,
+    "mq2_max": 240,
+    "mq2_min": 95,
+    "flame_avg": 811.0,
+    "flame_max": 812,
+    "flame_min": 810
   }
 }
 ```
+
+`train_stats_auto`는 마지막으로 학습한 값 10개로, `train_stats`는 저장된 값 가운데 가스 임계값보다 낮은 것 전부로 계산합니다.
+
+## GET /api/ai/history
+
+앱 설정 화면에서 보여 주는 표본과 분포를 조회합니다.
+
+| 항목 | 뜻 |
+| --- | --- |
+| `normal_samples` | 가스 임계값보다 낮은 최근 값 20개 |
+| `anomaly_samples` | 이상으로 판정한 최근 값 20개 |
+| `hourly_dist` | 가스 임계값보다 낮은 값이 시간대마다 몇 개인지 |
+| `mq2_ao_buckets` | 가스 값을 50씩 나눴을 때 구간마다 몇 개인지 |
 
 ## 관리자 토큰
 
@@ -177,8 +202,8 @@ Authorization: Bearer <FIRE_ADMIN_TOKEN>
 
 | Type | Meaning |
 | --- | --- |
-| `ANOMALY` | AI 이상 징후 |
-| `ANOMALY_GAS` | MQ-2 가스/연기 이상 |
-| `ANOMALY_FLAME` | 불꽃 센서 이상 |
-| `ANOMALY_BOTH` | 가스/연기와 불꽃 복합 이상 |
-| `ANOMALY_GAS_FLAME` | 복합 이상 호환 타입 |
+| `ANOMALY` | 임계값은 넘지 않았지만 AI가 이상으로 판단 |
+| `ANOMALY_GAS` | 가스·연기 값이 임계값 이상 |
+| `ANOMALY_FLAME` | 불꽃 값이 임계값 이하 |
+
+가스와 불꽃이 함께 임계값을 넘으면 경고 두 건을 따로 저장합니다.
