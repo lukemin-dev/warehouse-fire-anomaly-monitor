@@ -40,7 +40,7 @@ flowchart LR
 
 | 첫 화면 | 실시간 그래프 | 경고 이력 |
 |---|---|---|
-| ![앱 첫 화면](assets/screenshots/mobile-graph.jpg) | ![실시간 그래프](assets/screenshots/mobile-dashboard.jpg) | ![경고 이력](assets/screenshots/mobile-alerts.jpg) |
+| ![앱 첫 화면](assets/screenshots/mobile-dashboard.jpg) | ![실시간 그래프](assets/screenshots/mobile-graph.jpg) | ![경고 이력](assets/screenshots/mobile-alerts.jpg) |
 
 서버를 연결하기 전, 개발 초기에 예시 값으로 띄운 화면입니다.
 
